@@ -1,0 +1,30 @@
+#include <iostream>
+using namespace std;
+
+// 소수 판별 함수
+bool isPrime(int num) {
+    if (num < 2) return false;
+    for (int i = 2; i * i <= num; i++) {
+        if (num % i == 0) return false;
+    }
+    return true;
+}
+
+int main() {
+    int N;
+    cin >> N;
+
+    int count = 0;
+    int num;
+
+    for (int i = 0; i < N; i++) {
+        cin >> num;
+        if (isPrime(num)) {
+            count++;
+        }
+    }
+
+    cout << count << endl;
+
+    return 0;
+}
