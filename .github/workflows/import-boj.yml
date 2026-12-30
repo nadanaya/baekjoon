@@ -1,0 +1,53 @@
+name: Import accepted BOJ submissions
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-boj.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.actor == 'nadanaya' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore submission history without executing solutions
+        shell: python
+        run: |
+          import json, subprocess, datetime, pathlib, collections, os
+          def git(*args):
+              subprocess.run(['git',*args],check=True,stdout=subprocess.DEVNULL)
+          data=pathlib.Path('submissions.jsonl')
+          if not data.exists(): raise SystemExit(0)
+          assert subprocess.check_output(['git','hash-object',str(data)]).strip()==b'd8078d61d4d47b515fd36ffb385d5f7ec13768f1'
+          rows=list(map(json.loads,data.read_text().splitlines()))
+          assert len(rows)==len(set(r[1] for r in rows))==308
+          git('config','user.name','github-actions[bot]')
+          git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com')
+          tz=datetime.timezone(datetime.timedelta(hours=9))
+          index={}
+          counts=collections.Counter()
+          dates=set()
+          for num,sid,stamp,lang,title,code in rows:
+              assert num.isdigit() and sid.isdigit()
+              dt=datetime.datetime.fromtimestamp(int(stamp),tz)
+              dates.add(dt.date())
+              ext={'C++17':'cpp','C99':'c','Python 3':'py'}[lang]
+              path=pathlib.Path('solutions',num,sid+'.'+ext)
+              path.parent.mkdir(parents=True,exist_ok=True)
+              path.write_bytes(code.encode())
+              git('add',str(path))
+              git('commit','--author=nadanaya <170101956+nadanaya@users.noreply.github.com>','--date='+dt.isoformat(),'-m',f'BOJ {num} · {title} ({lang})','-m',f'Imported from https://acmicpc.net/source/{sid} · {dt.isoformat()}')
+              counts[lang]+=1
+              index[num]=(title,dt.date(),path,lang)
+          assert len(index)==303 and len(dates)==96
+          doc=['# 백준 풀이 기록','', '[yeoh89](https://acmicpc.net/user/yeoh89) · **303문제** · 정답 제출 308건 · 풀이한 날 96일','',f'{min(dates)} ~ {max(dates)} (한국 시간)','', ' · '.join(f'{k} {v}건' for k,v in counts.items()),'', '백준 정답 제출 시각을 Git 작성일로 보존했습니다. 같은 문제를 여러 번 맞힌 경우 표에는 마지막 풀이를 연결하고, 문제 폴더에는 모든 정답을 제출 번호별로 보관합니다.','', '| 번호 | 문제 | 언어 | 제출일 |','| ---: | --- | --- | --- |']
+          for n in sorted(index,key=int):
+              title,date,path,lang=index[n]
+              doc.append(f'| [{n}](https://acmicpc.net/problem/{n}) | [{title.replace(chr(124),"&#124;")}]({path}) | {lang} | {date} |')
+          pathlib.Path('README.md').write_text('\n'.join(doc)+'\n')
+          git('rm',str(data))
+          git('add','README.md')
+          git('commit','-m','Index 303 problems and consolidate imported submissions')
+          git('push','origin','HEAD:main')
